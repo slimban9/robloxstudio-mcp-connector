@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""OpenCode MCP wrapper: relay stdio to the persistent Studio MCP host."""
+import os
+import selectors
+import socket
+import subprocess
+import sys
+import time
+
+RUNTIME = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+SOCK_PATH = os.path.join(RUNTIME, "roblox-studio-mcp.sock")
+SERVICE = "roblox-studio-mcp-host.service"
+
+
+def connect():
+    deadline = time.time() + 10
+    started = False
+    while time.time() < deadline:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            sock.connect(SOCK_PATH)
+            return sock
+        except OSError:
+            sock.close()
+            if not started:
+                started = True
+                try:
+                    subprocess.run(
+                        ["systemctl", "--user", "start", SERVICE],
+                        timeout=5,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                except Exception:
+                    pass
+                deadline = time.time() + 10
+            time.sleep(0.1)
+    raise SystemExit(f"Roblox Studio MCP host is not running ({SOCK_PATH})")
+
+
+def write_all(fd: int, data: bytes) -> None:
+    view = memoryview(data)
+    while view:
+        n = os.write(fd, view)
+        view = view[n:]
+
+
+sock = connect()
+sel = selectors.DefaultSelector()
+sel.register(0, selectors.EVENT_READ, "stdin")
+sel.register(sock, selectors.EVENT_READ, "socket")
+
+try:
+    while True:
+        for key, _ in sel.select():
+            if key.data == "stdin":
+                data = os.read(0, 65536)
+                if not data:
+                    raise SystemExit(0)
+                sock.sendall(data)
+            else:
+                data = sock.recv(65536)
+                if not data:
+                    raise SystemExit(0)
+                write_all(1, data)
+except (BrokenPipeError, OSError):
+    raise SystemExit(0)

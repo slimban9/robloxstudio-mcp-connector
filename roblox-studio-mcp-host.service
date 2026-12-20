@@ -1,0 +1,14 @@
+[Unit]
+Description=Roblox Studio built-in MCP host
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /home/slim/.local/bin/roblox-studio-mcp-broker.py
+Restart=on-failure
+RestartSec=2
+StandardError=append:/home/slim/.local/state/roblox-studio-mcp-broker.log
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,16 @@
+#!/bin/sh
+# Launch Roblox Studio's built-in MCP server inside the Vinegar Flatpak sandbox.
+exec flatpak run --command=sh org.vinegarhq.Vinegar -c '
+export WINEPREFIX="$XDG_DATA_HOME/vinegar/prefixes/mcp"
+export WINEDEBUG=-all
+export WINELOADERNOEXEC=1
+export WINEDLLOVERRIDES=";dxdiagn,winemenubuilder.exe,mscoree,mshtml=;d3d9,d3d10core,d3d11,dxgi=n,b"
+for d in "$XDG_DATA_HOME"/vinegar/versions/version-*; do
+  if [ -f "$d/StudioMCP.exe" ]; then
+    cd "$d" || exit 1
+    exec "$XDG_DATA_HOME/vinegar/kombucha/bin/wine" StudioMCP.exe
+  fi
+done
+echo "StudioMCP.exe not found in Vinegar versions" >&2
+exit 1
+'
